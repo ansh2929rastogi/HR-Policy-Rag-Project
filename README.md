@@ -1,23 +1,35 @@
-# HR Policy RAG Assistant (`hr-policy-rag`)
+# HR Policy RAG Assistant (`HR-Policy-Rag-Project`)
 
-Local Retrieval-Augmented Generation (RAG) prototype built with Python, FastAPI, Ollama (`nomic-embed-text` and `llama3.2:1b`), ChromaDB, and PyMuPDF.
+A local-first Retrieval-Augmented Generation (RAG) prototype that indexes HR policy documents (`.txt` and text-based `.pdf`) into ChromaDB and answers employee policy questions using locally hosted Ollama models via a FastAPI REST API.
 
-> **Note:** This is a local learning prototype, not a production-secure HR system. It does not implement authentication, role-based access control, audit logging, or duplicate-safe re-indexing, and `data/documents/hr_policy.txt` contains fictional training content.
+## Architecture & Tech Stack
 
-## Setup & Run Order
+- **API Layer:** FastAPI + Uvicorn (`GET /health`, `POST /ask`, Swagger UI at `/docs`)
+- **Vector Database:** ChromaDB (`PersistentClient` stored locally in `./chroma_db`, cosine distance)
+- **Local Model Runtime:** Ollama (`http://localhost:11434`)
+  - **Embeddings:** `nomic-embed-text` via `/api/embed`
+  - **Generation:** `llama3.2:1b` via `/api/chat`
+- **Document Parsing:** PyMuPDF (`fitz`) for text-based PDFs and UTF-8 file reading for `.txt` files
 
-1. Ensure Ollama is running and the required models are pulled:
+### How It Works
+
+1. **Ingestion (`ingest.py`):** Reads `.txt` and `.pdf` files from `data/documents/`, extracts text, splits it into overlapping character windows (`chunk_size=900`, `overlap=150`), generates embeddings with `nomic-embed-text`, and stores text, vectors, and metadata (`source`, `chunk_index`) in ChromaDB.
+2. **Question Answering (`main.py` + `rag_engine.py`):** Embeds the incoming question, retrieves the top-`k` nearest chunks from ChromaDB, and prompts `llama3.2:1b` to answer concisely from the retrieved context while returning source references.
+
+## Quick Start (Windows / PowerShell)
+
+1. Ensure [Ollama](https://ollama.com/) is running and pull the required models:
    ```powershell
    ollama pull nomic-embed-text
    ollama pull llama3.2:1b
-   ollama list
    ```
-2. Activate the Python virtual environment and install dependencies:
+2. Create and activate a Python 3.10+ virtual environment and install dependencies:
    ```powershell
-   .venv\Scripts\activate
+   py -3.10 -m venv .venv
+   .\.venv\Scripts\Activate.ps1
    pip install -r requirements.txt
    ```
-3. Ingest documents from `data/documents/`:
+3. Index the sample HR policy in `data/documents/`:
    ```powershell
    python ingest.py
    ```
@@ -25,4 +37,19 @@ Local Retrieval-Augmented Generation (RAG) prototype built with Python, FastAPI,
    ```powershell
    uvicorn main:app --reload
    ```
-5. Open Swagger UI at `http://127.0.0.1:8000/docs` or query `GET /health` and `POST /ask`.
+5. Test via Swagger UI at `http://127.0.0.1:8000/docs` or Postman:
+   - `GET http://127.0.0.1:8000/health`
+   - `POST http://127.0.0.1:8000/ask` with JSON body:
+     ```json
+     {
+       "question": "How many paid leaves are available annually?",
+       "top_k": 4
+     }
+     ```
+
+## Prototype Limitations
+
+> **Note:** This is a local learning prototype, not a production-secure HR system.
+> - `data/documents/hr_policy.txt` contains fictional training content.
+> - Does not implement authentication, role-based access control, audit logging, or duplicate-safe re-indexing.
+> - Does not include OCR for scanned PDFs or hybrid/reranked retrieval.
