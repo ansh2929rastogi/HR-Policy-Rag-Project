@@ -1,0 +1,6 @@
+fastapi
+uvicorn[standard]
+chromadb
+requests
+pymupdf
+python-multipart
